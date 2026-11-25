@@ -18,56 +18,72 @@
  ***************************************************************************/
 
 
-#ifndef SEISCOMP_IO_CAPS_RIFF_H
-#define SEISCOMP_IO_CAPS_RIFF_H
+#ifndef SEISCOMP_DATAMODEL_DETAIL_COLLECTION_H
+#define SEISCOMP_DATAMODEL_DETAIL_COLLECTION_H
 
 
-#include <vector>
-#include <stdint.h>
-
-#include "packet.h"
+#include <cstddef>
 
 
-namespace Seiscomp {
-namespace IO {
-namespace CAPS {
-namespace RIFF {
+namespace Seiscomp::DataModel::Detail {
 
 
-struct Chunk {
-	virtual ~Chunk();
+template <typename PARENT, typename CHILD, CHILD *(PARENT::*at)(size_t) const, size_t (PARENT::*fSize)() const>
+class ConstCollection {
+	public:
+		class Iterator {
+			public:
+				Iterator() = default;
+				Iterator(const PARENT *p) : _parent(p) {}
+				Iterator(const PARENT *p, size_t index) : _parent(p), _index(index) {}
 
-	bool read(std::istream &input, int size) { return get(*input.rdbuf(), size); }
+				constexpr bool operator==(const Iterator &other) const {
+					return (_parent == other._parent) && (_index == other._index);
+				}
 
-	virtual bool get(std::streambuf &input, int size) = 0;
+				constexpr bool operator!=(const Iterator &other) const {
+					return !(*this == other);
+				}
 
-	virtual int chunkSize() const = 0;
+				CHILD *operator*() const {
+					return (_parent->*at)(_index);
+				}
+
+				void operator++() {
+					++_index;
+				}
+
+				constexpr size_t index() const {
+					return _index;
+				}
+
+			private:
+				const PARENT *_parent{nullptr};
+				size_t        _index{0};
+		};
+
+	public:
+		ConstCollection(const PARENT *parent = nullptr)
+		: _parent(parent) {}
+
+	public:
+		constexpr size_t size() const {
+			return (_parent->*fSize)();
+		}
+
+		Iterator begin() const {
+			return {_parent};
+		}
+
+		Iterator end() const {
+			return {_parent, size()};
+		}
+
+	private:
+		const PARENT *_parent;
 };
 
 
-template <int SIZE_T, bool BigEndian>
-struct VectorChunk : Chunk {
-	std::vector<char> &data;
-
-	VectorChunk(std::vector<char> &d);
-
-	// sampleOfs and sampleCount are not byte offsets but elements of
-	// type T
-	VectorChunk(std::vector<char> &d, int sampleOfs, int sampleCount);
-	virtual ~VectorChunk() {}
-
-	int chunkSize() const override;
-
-	bool get(std::streambuf &input, int size) override;
-
-	int startOfs;
-	int len;
-};
-
-
-}
-}
-}
 }
 
 

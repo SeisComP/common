@@ -320,8 +320,8 @@ bool Connection::get(Response &response, const std::string &eventId,
 	return false;
 }
 
-bool Connection::selectArchived(Responses &responses, const Core::Time &from,
-                                const Core::Time &to,
+bool Connection::selectArchived(Responses &responses,
+                                OPT(Core::Time) from, OPT(Core::Time) to,
                                 const RequestFormatVersion &formatVersion,
                                 const std::string &where,
                                 Domain domain, OrderBy orderBy,
@@ -345,10 +345,12 @@ bool Connection::selectArchived(Responses &responses, const Core::Time &from,
 			return false;
 	}
 
-	if ( from )
-		req << " FROM " << from.toString(RequestTimeFormat);
-	if ( to )
-		req << " TO " + to.toString(RequestTimeFormat);
+	if ( from ) {
+		req << " FROM " << from->toString(RequestTimeFormat);
+	}
+	if ( to ) {
+		req << " TO " + to->toString(RequestTimeFormat);
+	}
 	req << requestFormat(formatVersion);
 	if ( where.size() > 0 )
 		req << " WHERE " + where;
@@ -379,7 +381,7 @@ bool Connection::selectArchived(Responses &responses, const Core::Time &from,
 			responses.resize(responses.size() - 1);
 			return false;
 		}
-		if ( responses.back().type == ctXML && !responses.back().timestamp.valid() ) {
+		if ( responses.back().type == ctXML && !responses.back().timestamp ) {
 			responses.resize(responses.size() - 1);
 			SEISCOMP_WARNING("%sinvalid timestamp in archived data, skipping",
 			                 _logPrefix.c_str());
@@ -389,21 +391,22 @@ bool Connection::selectArchived(Responses &responses, const Core::Time &from,
 	return false;
 }
 
-bool Connection::select(bool archived, const Core::Time &from,
-                        const Core::Time &to,
+bool Connection::select(bool archived,
+                        OPT(Core::Time) from, OPT(Core::Time) to,
                         const RequestFormatVersion &formatVersion,
                         const std::string &where, Domain domain,
                         int updatedBufferSize, OrderBy orderBy,
                         unsigned long limit, unsigned long offset) {
-
-	if ( !connect() || !isSupported(formatVersion, true) )
+	if ( !connect() || !isSupported(formatVersion, true) ) {
 		return false;
+	}
 
 	// send request
 	stringstream req;
 	req << "SELECT ";
-	if ( !archived )
+	if ( !archived ) {
 		req << "UPDATED ";
+	}
 
 	switch ( domain ) {
 		case doEvents:
@@ -416,17 +419,21 @@ bool Connection::select(bool archived, const Core::Time &from,
 			return false;
 	}
 
-	if ( from )
-		req << " FROM " << from.toString(RequestTimeFormat);
-	if ( to )
-		req << " TO " << to.toString(RequestTimeFormat);
+	if ( from ) {
+		req << " FROM " << from->toString(RequestTimeFormat);
+	}
+	if ( to ) {
+		req << " TO " << to->toString(RequestTimeFormat);
+	}
 	req << requestFormat(formatVersion);
-	if ( where.size() > 0 )
+	if ( where.size() > 0 ) {
 		req << " WHERE " << where;
+	}
 
 	if ( !orderByLimitOffset(req, _serverAPI, orderBy, limit, offset) ||
-	     !sendRequest(req.str()) )
+	     !sendRequest(req.str()) ) {
 		return false;
+	}
 
 	// cache of updates received during selection of archived events
 	ResponsesPtr updatesBetween;
@@ -471,8 +478,9 @@ bool Connection::select(bool archived, const Core::Time &from,
 				// QuakeLink < 2022.060 did not set the Content-Timestamp
 				// header for UPDATED data. As a workarround the current
 				// timestamp is used.
-				if ( !response->timestamp.valid() )
+				if ( !response->timestamp ) {
 					response->timestamp = Core::Time::UTC();
+				}
 
 				// archived data processed or cache disabled: sent update immediately
 				if ( !archived || updatedBufferSize < 0 ) {
@@ -675,11 +683,13 @@ bool Connection::readResponse(Response &response) {
 			}
 		}
 		else if ( readHeaderValue(value, line, "Content-Timestamp:") ) {
-			if ( !response.timestamp.fromString(value.c_str(), "%FT%T.%f") ) {
+			Core::Time tmp;
+			if ( !tmp.fromString(value.c_str(), "%FT%T.%f") ) {
 				logAndDisconnect("response header: Invalid Content-Timestamp",
 				                 value.c_str());
 				return false;
 			}
+			response.timestamp = tmp;
 		}
 		else if ( readHeaderValue(value, line, "Content-Revision:") ) {
 			int rev;

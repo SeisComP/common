@@ -98,17 +98,17 @@ class SC_SYSTEM_CORE_API Cropper : public RecordFilterInterface {
 			size_t front;
 
 			// Time of front of ring buffer
-			Core::Time startTime;
+			OPT(Core::Time) startTime;
 
 			// End time of last record
-			Core::Time lastEndTime;
+			OPT(Core::Time) lastEndTime;
 
 			void reset() {
 				missingSamples = buffer.size();
 				front = 0;
 				samplesToSkip = 0;
-				startTime = Core::Time();
-				lastEndTime = Core::Time();
+				startTime = Core::None;
+				lastEndTime = Core::None;
 			}
 		};
 

@@ -22,7 +22,7 @@
 #define SEISCOMP_IO_CAPS_SESSIONTABLE_H
 
 
-#include "packet.h"
+#include "./packet.h"
 
 #include <seiscomp/core/optional.h>
 

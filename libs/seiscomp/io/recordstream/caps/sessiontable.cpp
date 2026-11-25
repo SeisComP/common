@@ -21,8 +21,7 @@
 #define SEISCOMP_COMPONENT CAPS
 #include <seiscomp/logging/log.h>
 
-#include "sessiontable.h"
-#include "utils.h"
+#include "./sessiontable.h"
 
 #include <cstdio>
 #include <cstring>
@@ -36,6 +35,10 @@ using namespace std;
 namespace Seiscomp {
 namespace IO {
 namespace CAPS {
+
+
+#define CHECK_STRING(data, str, len) \
+	((len == sizeof(str)-1) && (strncasecmp(data, str, len) == 0))
 
 
 namespace {
@@ -81,6 +84,107 @@ void setDataType(const char *data, int len, SessionTableItem &item) {
 		SEISCOMP_WARNING("Unknown raw data type '%s', all packages will be ignored",
 		                 string(data, len).c_str());
 	}
+}
+// <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
+
+
+
+
+// >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
+bool str2int(int &i, char const *s, int len = 0, int base = 10) {
+	// Return false in case of empty string
+	if ( *s == '\0' ) {
+		return false;
+	}
+
+	char *end;
+	long  l;
+	errno = 0;
+	l = strtol(s, &end, base);
+	if ( errno == ERANGE ) {
+		return false;
+	}
+
+	// Check if the string contains invalid chars
+	if ( len == 0 ) len = strlen(s);
+
+	int bytes_read = end - s;
+	if ( bytes_read < len && *end != ' ' ) {
+		return false;
+	}
+
+	i = l;
+	return true;
+}
+// <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
+
+
+
+
+// >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
+inline const char *tokenize(const char *&str, const char *delim,
+                            int &len_source, int &len_tok) {
+	len_tok = 0;
+	for ( ; len_source; --len_source, ++str ) {
+		// Hit first non delimiter?
+		if ( strchr(delim, *str) == NULL ) {
+			const char *tok = str;
+
+			++str; --len_source;
+			len_tok = 1;
+
+			// Hit first delimiter?
+			for ( ; len_source; --len_source, ++str, ++len_tok ) {
+				if ( strchr(delim, *str) != NULL )
+					break;
+			}
+
+			return tok;
+		}
+	}
+
+	return nullptr;
+}
+// <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
+
+
+
+
+// >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
+inline const char *trim(const char *&str, int &len) {
+	int i = len;
+	while ( i > 0 ) {
+		if ( isspace(*str) ) {
+			++str;
+			--len;
+		}
+		else {
+			break;
+		}
+		++i;
+	}
+
+	i = len-1;
+	while ( i > 0 ) {
+		if ( isspace(str[i]) ) {
+			--len;
+		}
+		--i;
+	}
+
+	return str;
+}
+// <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
+
+
+
+
+// >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
+inline std::string trim(const std::string &s) {
+	int l = (int)s.size();
+	const char *str = s.data();
+	trim(str, l);
+	return std::string(str, l);
 }
 // <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
 

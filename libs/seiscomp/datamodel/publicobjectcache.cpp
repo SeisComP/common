@@ -67,7 +67,7 @@ PublicObject* PublicObjectCache::const_iterator::operator*() {
 
 
 // >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
-time_t PublicObjectCache::const_iterator::timeStamp() const {
+Core::Time PublicObjectCache::const_iterator::timeStamp() const {
 	return _item->timestamp;
 }
 // <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
@@ -317,8 +317,9 @@ PublicObject *PublicObjectCache::find(const Seiscomp::Core::RTTI &classType,
 Core::TimeWindow PublicObjectCache::timeWindow() const {
 	Core::TimeWindow tw;
 
-	if ( !empty() )
-		tw.set(Core::Time(_front->timestamp, 0), Core::Time(_back->timestamp, 0));
+	if ( !empty() ) {
+		tw.set(_front->timestamp, _back->timestamp);
+	}
 
 	return tw;
 }
@@ -329,7 +330,7 @@ Core::TimeWindow PublicObjectCache::timeWindow() const {
 
 // >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
 Core::Time PublicObjectCache::oldest() const {
-	return _front ? Core::Time(_front->timestamp, 0) : Core::Time();
+	return _front ? _front->timestamp : Core::Time();
 }
 // <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
 
@@ -374,7 +375,7 @@ void PublicObjectCache::push(PublicObject* obj) {
 	item->object = obj;
 
 	// Update current timestamp
-	item->timestamp = Core::Time::Now().epochSeconds();
+	item->timestamp = Core::Time::Now();
 
 	// Append item
 	item->prev = _back;

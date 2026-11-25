@@ -109,6 +109,7 @@ namespace Core {
    - Added Seiscomp::Gui::RecordWidget::unsetRecordAxisTickIntervals
 
  "17.0.0"   0x110000
+   - Added Seiscomp::Core::OpenTimeWindow
    - Added Seiscomp::Gui::Scheme::records.showEngineeringValues
    - Added Seiscomp::Gui::RecordView::showEngineeringValues(bool)
    - Added Seiscomp::Gui::RecordWidget::showEngineeringValues(bool)

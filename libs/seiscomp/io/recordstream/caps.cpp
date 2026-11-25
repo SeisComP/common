@@ -21,11 +21,6 @@
 #define SEISCOMP_COMPONENT CAPS
 #include "caps_private.h"
 
-#include "caps/anypacket.h"
-#include "caps/rawpacket.h"
-#include "caps/endianess.h"
-#include "caps/utils.h"
-
 #include <seiscomp/logging/log.h>
 #include <seiscomp/core/typedarray.h>
 #include <seiscomp/core/genericrecord.h>
@@ -126,12 +121,37 @@ class CAPSRecord : public GenericRecord {
 				if ( !in.good() )
 					return false;
 
-				val = gc::Endianess::Converter::FromLittleEndian(val);
+				val = sc::Endianess::Converter::FromLittleEndian(val);
 				target[i] = (T)val;
 			}
 			return true;
 		}
 };
+
+
+#if defined(WIN32)
+inline void usleep(__int64 usec)
+{
+	HANDLE timer;
+	LARGE_INTEGER ft;
+
+	ft.QuadPart = -(10*usec); // Convert to 100 nanosecond interval, negative value indicates relative time
+
+	timer = CreateWaitableTimer(NULL, TRUE, NULL);
+	SetWaitableTimer(timer, &ft, 0, NULL, NULL, 0);
+	WaitForSingleObject(timer, INFINITE);
+	CloseHandle(timer);
+}
+#endif
+
+
+inline gc::Time timestampToTime(const gc::TimeStamp &ts) {
+	gc::Time t;
+	t.set(ts.year, 1, 1, ts.hour, ts.minute, ts.second, ts.usec);
+	// Add the day of the year in seconds
+	t += gc::TimeSpan(ts.yday * 86400, 0);
+	return t;
+}
 // <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
 
 
@@ -822,9 +842,9 @@ Record *RecordStream::next() {
 							header.size -= time.dataSize();
 
 							time.seconds =
-							    gc::Endianess::Converter::FromLittleEndian(time.seconds);
+							    sc::Endianess::Converter::FromLittleEndian(time.seconds);
 							time.microSeconds =
-							    gc::Endianess::Converter::FromLittleEndian(time.microSeconds);
+							    sc::Endianess::Converter::FromLittleEndian(time.microSeconds);
 
 							sc::Time stime = sc::Time::FromEpoch(time.seconds, time.microSeconds);
 
@@ -859,7 +879,7 @@ Record *RecordStream::next() {
 							break;
 						case gc::FixedRawDataPacket:
 						{
-							gc::FixedRawDataRecord::Header raw_header;
+							gc::RecordHeader raw_header;
 							raw_header.get(_buf);
 
 							header.size -= raw_header.dataSize();
@@ -875,7 +895,7 @@ Record *RecordStream::next() {
 						}
 						case gc::ANYPacket:
 						{
-							gc::AnyDataRecord::AnyHeader any_header;
+							gc::AnyRecordHeader any_header;
 							any_header.get(_buf);
 
 							header.size -= any_header.dataSize();

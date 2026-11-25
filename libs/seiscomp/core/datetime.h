@@ -326,15 +326,6 @@ class Time {
 	// ----------------------------------------------------------------------
 	public:
 		/**
-		 * @brief Returns whether the time object is a valid time or not.
-		 * Internally the minimum possible value is used to declare an invalid
-		 * time which is for backwards compatibility 1970-01-01 00:00:00.
-		 * @return True if valid, false otherwise.
-		 */
-		[[deprecated("Use OPT(Time) instead")]]
-		constexpr bool valid() const;
-
-		/**
 		 * @brief Sets the time object with y/m/d and h/m/s/u individually.
 		 * The resulting time will be defined in seconds from Jan. 1, 1970 UTC.
 		 * If local time is desired then call toLocalTime() afterwards.

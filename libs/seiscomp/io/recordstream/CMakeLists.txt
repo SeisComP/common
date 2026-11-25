@@ -13,10 +13,6 @@ SET(RECORDSTREAM_SOURCES
 	resample.cpp
 	fdsnws.cpp
 	caps.cpp
-	caps/packet.cpp
-	caps/anypacket.cpp
-	caps/rawpacket.cpp
-	caps/riff.cpp
 	caps/sessiontable.cpp
 	remez/remez.c
 )

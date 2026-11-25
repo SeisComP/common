@@ -110,7 +110,7 @@ class Response : public Core::BaseObject {
 		// Header
 		ContentType          type;
 		uint                 length;
-		Core::Time           timestamp;
+		OPT(Core::Time)      timestamp;
 		std::string          format;
 		bool                 gzip;
 		OPT(int)             revision; // since API 1.6.0
@@ -250,8 +250,8 @@ class Connection : public Core::BaseObject {
 		 * @return True if the query could be executed
 		 */
 		bool selectArchived(Responses &responses,
-		                    const Core::Time &from = Core::Time(),
-		                    const Core::Time &to = Core::Time(),
+		                    OPT(Core::Time) from = Core::None,
+		                    OPT(Core::Time) to = Core::None,
 		                    const RequestFormatVersion &formatVersion = rfSummary,
 		                    const std::string &where = "",
 		                    Domain domain = doEvents,
@@ -295,8 +295,8 @@ class Connection : public Core::BaseObject {
 		 * aborted.
 		 */
 		bool select(bool archived = false,
-		            const Core::Time &from = Core::Time(),
-		            const Core::Time &to = Core::Time(),
+		            OPT(Core::Time) from = Core::None,
+		            OPT(Core::Time) to = Core::None,
 		            const RequestFormatVersion &formatVersion = rfSummary,
 		            const std::string &where = "",
 		            Domain domain = doEvents,

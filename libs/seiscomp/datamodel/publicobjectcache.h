@@ -116,7 +116,7 @@ class SC_SYSTEM_CORE_API PublicObjectCache : public Core::BaseObject {
 		// Simple double linked list
 		struct CacheItem {
 			PublicObjectPtr       object;
-			time_t                timestamp;
+			Core::Time            timestamp;
 			CacheItem            *prev;
 			CacheItem            *next;
 			CacheLookup::iterator lookup;
@@ -158,7 +158,7 @@ class SC_SYSTEM_CORE_API PublicObjectCache : public Core::BaseObject {
 			//  Interface
 			// ------------------------------------------------------------------
 			public:
-				time_t timeStamp() const;
+				Core::Time timeStamp() const;
 
 
 			// ------------------------------------------------------------------
@@ -251,6 +251,8 @@ class SC_SYSTEM_CORE_API PublicObjectCache : public Core::BaseObject {
 		}
 
 		//! Returns the time of the oldest entry
+		//! If the cache is empty then the behaviour is undefined and can
+		//! result in accessing invalid pointers (a crash).
 		Core::Time oldest() const;
 
 		//! Returns whether the cache is empty or not
