@@ -390,13 +390,13 @@ bool FDSNWSSession::handleGETRequest(Wired::HttpRequest &req) {
 	}
 	else if ( path == "query" ) {
 		Wired::URLInsituOptions opts(req.options);
-		Core::Time startTime;
-		Core::Time endTime = Core::Time::UTC();
-		set<string> networks;
-		set<string> stations;
-		set<string> locations;
-		set<string> channels;
-		bool noData404 = false;
+		OPT(Core::Time)  startTime;
+		Core::Time       endTime = Core::Time::UTC();
+		set<string>      networks;
+		set<string>      stations;
+		set<string>      locations;
+		set<string>      channels;
+		bool             noData404 = false;
 
 		while ( opts.next() ) {
 			opts.val_len = Wired::HttpSession::urldecode(opts.val, opts.val_len);
@@ -431,10 +431,12 @@ bool FDSNWSSession::handleGETRequest(Wired::HttpRequest &req) {
 			}
 			else if ( opts == Wired::URLOptionName("start") ||
 			          opts == Wired::URLOptionName("starttime")) {
-				if ( !parseFDSNWSTime(startTime, opts.val) ) {
+				Core::Time tmp;
+				if ( !parseFDSNWSTime(tmp, opts.val) ) {
 					sendError(req.path, options, Wired::HTTP_400, "Invalid start time");
 					return true;
 				}
+				startTime = tmp;
 			}
 			else if ( opts == Wired::URLOptionName("end") ||
 			          opts == Wired::URLOptionName("endtime")) {
@@ -470,7 +472,7 @@ bool FDSNWSSession::handleGETRequest(Wired::HttpRequest &req) {
 			return true;
 		}
 
-		if ( !startTime.valid() ) {
+		if ( !startTime ) {
 			sendError(req.path, options, Wired::HTTP_400, "Start time not specified");
 			return true;
 		}
@@ -480,7 +482,7 @@ bool FDSNWSSession::handleGETRequest(Wired::HttpRequest &req) {
 		}
 
 		if ( global.fdsnws.maxTimeWindow > 0 ) {
-			double timeSpan = static_cast<double>(endTime - startTime);
+			double timeSpan = static_cast<double>(endTime - *startTime);
 			size_t numCha = networks.size() * stations.size() *
 			                locations.size() * channels.size();
 			if ( timeSpan * numCha > global.fdsnws.maxTimeWindow ) {
@@ -507,8 +509,8 @@ bool FDSNWSSession::handleGETRequest(Wired::HttpRequest &req) {
 					for ( set<string>::const_iterator cha = channels.begin();
 					      cha != channels.end(); ++cha ) {
 						SEISCOMP_DEBUG("add stream: %s %s %s %s %s %s",
-						               startTime.toString("%Y,%m,%d,%H,%M,%S").c_str(),
-						               endTime.toString("%Y,%m,%d,%H,%M,%S").c_str(),
+						               startTime->toString("%Y,%m,%d,%H,%M,%S"),
+						               endTime.toString("%Y,%m,%d,%H,%M,%S"),
 						               net->c_str(), sta->c_str(),
 						               loc->c_str(), cha->c_str());
 						buf->stream->addStream(net->c_str(), sta->c_str(),
