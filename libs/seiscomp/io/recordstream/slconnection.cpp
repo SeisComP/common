@@ -661,6 +661,10 @@ Record *SLConnection::next() {
 					delete rec;
 					continue;
 				}
+				
+				// Remember the last received data time per stream, so that
+				// on reconnect the request resumes from there
+				updateStreams(_streams, *rec);
 
 				return rec;
 			}
