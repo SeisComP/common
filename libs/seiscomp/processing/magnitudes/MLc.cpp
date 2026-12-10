@@ -366,7 +366,7 @@ MagnitudeProcessor::Status MagnitudeProcessor_MLc::computeMagnitude(
 		auto c6 = (extra and extra->c6) ? *extra->c6 : _c6;
 		auto c7 = (extra and extra->c7) ? *extra->c7 : _c7;
 		auto c8 = (extra and extra->c8) ? *extra->c8 : _c8;
-		auto H = (extra and extra->c6) ? *extra->H : _H;
+		auto H = (extra and extra->H) ? *extra->H : _H;
 
 		// https://doi.org/10.1785/0120200252
 		if ( depth > H) {
