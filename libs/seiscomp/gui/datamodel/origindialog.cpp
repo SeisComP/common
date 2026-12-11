@@ -18,6 +18,7 @@
  ***************************************************************************/
 
 #include <seiscomp/gui/core/application.h>
+#include <seiscomp/gui/core/utils.h>
 #include <seiscomp/gui/datamodel/origindialog.h>
 #include <iostream>
 #include <QTime>
@@ -28,7 +29,6 @@
 
 namespace Seiscomp {
 namespace Gui {
-
 
 double OriginDialog::_defaultDepth = 10;
 
@@ -291,6 +291,13 @@ void OriginDialog::init(double lon, double lat, double dep) {
 	setAdvanced(false);
 	setPhaseCount(10);
 	setMagValue(5.0);
+
+	connect(this, &QDialog::finished, this, [this](int result) {
+		if ( result == QDialog::Accepted ) {
+			announceToScreenReader(this, tr("Origin set: lat %1, lon %2, depth %3")
+				.arg(latitude()).arg(longitude()).arg(depth()));
+		}
+	});
 }
 
 

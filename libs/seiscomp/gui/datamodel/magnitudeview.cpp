@@ -1341,13 +1341,16 @@ void MagnitudeView::closeTab(int idx) {
 		if ( mag->detach() ) {
 			emit magnitudeRemoved(SC_D.origin->publicID().c_str(), mag.get());
 			SC_D.tabMagnitudes->removeTab(idx);
+			announceToScreenReader(this, tr("Magnitude %1 removed").arg(mag->type().c_str()));
 		}
 		else {
 			QMessageBox::critical(this, "Error", tr("An error occured while removing magnitude %1").arg(magID.c_str()));
+			announceToScreenReader(this, tr("Error removing magnitude"));
 		}
 	}
 	else {
 		QMessageBox::critical(this, "Error", tr("Did not find magnitude %1").arg(magID.c_str()));
+		announceToScreenReader(this, tr("Magnitude not found"));
 	}
 }
 // <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
@@ -1378,6 +1381,7 @@ void MagnitudeView::init(Seiscomp::DataModel::DatabaseQuery *) {
 	SC_D.amplitudeView = nullptr;
 	SC_D.computeMagnitudesSilently = false;
 	SC_D.enableMagnitudeTypeSelection = true;
+	SC_D.suppressScreenReaderAnnouncements = false;
 
 	QObject *drawFilter = new ElideFadeDrawer(this);
 
@@ -1741,6 +1745,7 @@ void MagnitudeView::recalculateMagnitude() {
 			StationMagnitude* sm = StationMagnitude::Find(SC_D.netMag->stationMagnitudeContribution(i)->stationMagnitudeID());
 			if ( !sm ) {
 				QMessageBox::critical(this, "Error", QString("StationMagnitude %1 not found").arg(SC_D.netMag->stationMagnitudeContribution(i)->stationMagnitudeID().c_str()));
+			announceToScreenReader(this, tr("Station magnitude not found"));
 				return;
 			}
 
@@ -1750,6 +1755,7 @@ void MagnitudeView::recalculateMagnitude() {
 
 	if ( mags.empty() ) {
 		QMessageBox::critical(this, "Error", "At least one station magnitude must be selected");
+		announceToScreenReader(this, tr("At least one station magnitude must be selected"));
 		return;
 	}
 
@@ -1769,6 +1775,7 @@ void MagnitudeView::recalculateMagnitude() {
 	else if ( SC_D.ui.btnMean->isChecked() ) {
 		if ( !Math::Statistics::computeMean(mags, netmag, stdev) ) {
 			QMessageBox::critical(this, "Error", "Recalculating the magnitude using the mean failed for unknown reason");
+			announceToScreenReader(this, tr("Recalculating the magnitude using the mean failed"));
 			return;
 		}
 
@@ -1779,6 +1786,7 @@ void MagnitudeView::recalculateMagnitude() {
 	else if ( SC_D.ui.btnTrimmedMean->isChecked() ) {
 		if ( !Math::Statistics::computeTrimmedMean(mags, SC_D.ui.spinTrimmedMeanValue->value(), netmag, stdev, &weights) ) {
 			QMessageBox::critical(this, "Error", "Recalculating the magnitude using the trimmed mean failed for unknown reason");
+			announceToScreenReader(this, tr("Recalculating the magnitude using the trimmed mean failed"));
 			return;
 		}
 
@@ -1801,6 +1809,7 @@ void MagnitudeView::recalculateMagnitude() {
 	else if ( SC_D.ui.btnTrimmedMedian->isChecked() ) {
 		if ( !Math::Statistics::computeMedianTrimmedMean(mags, SC_D.ui.spinTrimmedMedianValue->value(), netmag, stdev, &weights) ) {
 			QMessageBox::critical(this, "Error", "Recalculating the magnitude using the median trimmed mean failed for unknown reason");
+			announceToScreenReader(this, tr("Recalculating the magnitude using the median trimmed mean failed"));
 			return;
 		}
 
@@ -1808,6 +1817,7 @@ void MagnitudeView::recalculateMagnitude() {
 	}
 	else {
 		QMessageBox::critical(this, "Error", "Please select a method to recalculate the magnitude.");
+		announceToScreenReader(this, tr("Please select a method to recalculate the magnitude"));
 		return;
 	}
 
@@ -1924,8 +1934,16 @@ void MagnitudeView::recalculateMagnitude() {
 
 	updateTab(SC_D.tabMagnitudes, SC_D.netMag.get());
 
+	SC_D.suppressScreenReaderAnnouncements = true;
 	updateMagnitudeLabels();
 	SC_D.ui.tableStationMagnitudes->reset();
+	SC_D.suppressScreenReaderAnnouncements = false;
+
+	announceToScreenReader(this, tr("Recalculated %1 %2 ± %3 with %4 stations")
+		.arg(SC_D.netMag->type().c_str())
+		.arg(SC_D.netMag->magnitude().value(), 0, 'f', SCScheme.precision.magnitude)
+		.arg(SC_D.netMag->magnitude().uncertainty(), 0, 'f', SCScheme.precision.magnitude)
+		.arg(SC_D.netMag->stationCount()));
 
 	emit magnitudeUpdated(SC_D.origin->publicID().c_str(), SC_D.netMag.get());
 }
@@ -1974,8 +1992,12 @@ void MagnitudeView::selectChannelsWithEdit() {
 // >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
 void MagnitudeView::activateChannels() {
 	QModelIndexList rows = SC_D.ui.tableStationMagnitudes->selectionModel()->selectedRows();
+	SC_D.suppressScreenReaderAnnouncements = true;
 	foreach ( const QModelIndex &idx, rows )
 		changeStationState(SC_D.modelStationMagnitudesProxy->mapToSource(idx).row(), true);
+	SC_D.suppressScreenReaderAnnouncements = false;
+	if ( rows.size() > 0 )
+		announceToScreenReader(this, tr("%1 channels activated").arg(rows.size()));
 }
 // <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
 
@@ -1985,8 +2007,12 @@ void MagnitudeView::activateChannels() {
 // >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
 void MagnitudeView::deactivateChannels() {
 	QModelIndexList rows = SC_D.ui.tableStationMagnitudes->selectionModel()->selectedRows();
+	SC_D.suppressScreenReaderAnnouncements = true;
 	foreach ( const QModelIndex &idx, rows )
 		changeStationState(SC_D.modelStationMagnitudesProxy->mapToSource(idx).row(), false);
+	SC_D.suppressScreenReaderAnnouncements = false;
+	if ( rows.size() > 0 )
+		announceToScreenReader(this, tr("%1 channels deactivated").arg(rows.size()));
 }
 // <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
 
@@ -2453,6 +2479,9 @@ void MagnitudeView::magnitudeCreated(Seiscomp::DataModel::Magnitude *netMag) {
 	if ( typeIdx == -1 ) {
 		typeIdx = addMagnitude(netMag);
 		SC_D.tabMagnitudes->setCurrentIndex(typeIdx);
+		announceToScreenReader(this, tr("Magnitude %1 %2 created")
+			.arg(netMag->type().c_str())
+			.arg(netMag->magnitude().value(), 0, 'f', SCScheme.precision.magnitude));
 		emit magnitudeUpdated(SC_D.origin->publicID().c_str(), netMag);
 		return;
 	}
@@ -2477,6 +2506,10 @@ void MagnitudeView::magnitudeCreated(Seiscomp::DataModel::Magnitude *netMag) {
 	else {
 		updateContent();
 	}
+
+	announceToScreenReader(this, tr("Magnitude %1 %2 created")
+		.arg(netMag->type().c_str())
+		.arg(netMag->magnitude().value(), 0, 'f', SCScheme.precision.magnitude));
 
 	emit magnitudeUpdated(SC_D.origin->publicID().c_str(), netMag);
 }
@@ -3042,12 +3075,17 @@ void MagnitudeView::magnitudesSelected() {
 // >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
 void MagnitudeView::hoverMagnitude(int id) {
 	QWidget *w = (QWidget*)sender();
-	if ( id == -1 )
+	if ( id == -1 ) {
 		w->setToolTip("");
-	else
+	}
+	else {
 		w->setToolTip(
 			SC_D.modelStationMagnitudes->data(SC_D.modelStationMagnitudes->index(id, NETWORK), Qt::DisplayRole).toString() + "." +
 			SC_D.modelStationMagnitudes->data(SC_D.modelStationMagnitudes->index(id, STATION), Qt::DisplayRole).toString());
+		announceToScreenReader(this, tr("Station %1 magnitude %2")
+			.arg(SC_D.modelStationMagnitudes->data(SC_D.modelStationMagnitudes->index(id, STATION), Qt::DisplayRole).toString())
+			.arg(SC_D.modelStationMagnitudes->data(SC_D.modelStationMagnitudes->index(id, MAGNITUDE), Qt::DisplayRole).toString()));
+	}
 }
 // <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
 
@@ -3061,6 +3099,12 @@ void MagnitudeView::selectMagnitude(int id) {
 	QModelIndex idx = SC_D.modelStationMagnitudesProxy->mapFromSource(SC_D.modelStationMagnitudes->index(id, 0));
 	SC_D.ui.tableStationMagnitudes->setCurrentIndex(idx);
 	SC_D.ui.tableStationMagnitudes->scrollTo(idx);
+
+	announceToScreenReader(this, tr("Station %1.%2 magnitude %3 residual %4")
+		.arg(SC_D.modelStationMagnitudes->data(SC_D.modelStationMagnitudes->index(id, NETWORK), Qt::DisplayRole).toString())
+		.arg(SC_D.modelStationMagnitudes->data(SC_D.modelStationMagnitudes->index(id, STATION), Qt::DisplayRole).toString())
+		.arg(SC_D.modelStationMagnitudes->data(SC_D.modelStationMagnitudes->index(id, MAGNITUDE), Qt::DisplayRole).toString())
+		.arg(SC_D.modelStationMagnitudes->data(SC_D.modelStationMagnitudes->index(id, RESIDUAL), Qt::DisplayRole).toString()));
 
 	if ( SC_D.amplitudeView ) {
 		SC_D.amplitudeView->setCurrentStation(
@@ -3175,6 +3219,15 @@ void MagnitudeView::dataChanged(const QModelIndex& topLeft, const QModelIndex&){
 	// set state (color) in map
 	if ( SC_D.map ) {
 		SC_D.map->setMagnitudeState(topLeft.row(), state);
+	}
+
+	if ( !SC_D.suppressScreenReaderAnnouncements ) {
+		QString station = SC_D.modelStationMagnitudes->data(SC_D.modelStationMagnitudes->index(topLeft.row(), STATION), Qt::DisplayRole).toString();
+		QString net = SC_D.modelStationMagnitudes->data(SC_D.modelStationMagnitudes->index(topLeft.row(), NETWORK), Qt::DisplayRole).toString();
+		if ( state )
+			announceToScreenReader(this, tr("Station %1.%2 included in magnitude").arg(net, station));
+		else
+			announceToScreenReader(this, tr("Station %1.%2 excluded from magnitude").arg(net, station));
 	}
 }
 // <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
@@ -3333,9 +3386,11 @@ void MagnitudeView::setOrigin(Origin* o, Event *e) {
 
 // >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
 bool MagnitudeView::showMagnitude(const string &id) {
+	SC_D.suppressScreenReaderAnnouncements = true;
 	for ( int i = 0; i < SC_D.tabMagnitudes->count(); ++i ) {
 		if ( SC_D.tabMagnitudes->tabData(i).value<TabData>().publicID == id ) {
 			SC_D.tabMagnitudes->setCurrentIndex(i);
+			SC_D.suppressScreenReaderAnnouncements = false;
 			return true;
 		}
 	}
@@ -3349,6 +3404,7 @@ bool MagnitudeView::showMagnitude(const string &id) {
 	}
 	*/
 
+	SC_D.suppressScreenReaderAnnouncements = false;
 	return false;
 }
 // <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
@@ -3753,6 +3809,9 @@ void MagnitudeView::updateContent() {
 	SC_D.minStationMagnitude = 999.99;
 	SC_D.maxStationMagnitude = -999.99;
 
+	bool wasSuppressed = SC_D.suppressScreenReaderAnnouncements;
+	SC_D.suppressScreenReaderAnnouncements = true;
+
 	if ( SC_D.netMag ) {
 		StationMagnitude* staMagnitude;
 		for ( size_t i = 0; i < SC_D.netMag->stationMagnitudeContributionCount(); ++i ) {
@@ -3766,6 +3825,8 @@ void MagnitudeView::updateContent() {
 
 	// set labels ...
 	updateMagnitudeLabels();
+
+	SC_D.suppressScreenReaderAnnouncements = wasSuppressed;
 
 	auto regExp = QRegularExpression("^comboBox/magnitude/comment/.*$");
 	auto magnitudeComments = findChildren<QComboBox*>(regExp);
@@ -3852,6 +3913,9 @@ void MagnitudeView::updateContent() {
 	else {
 		SC_D.ui.groupReview->setEnabled(true);
 	}
+
+	if ( sender() == SC_D.tabMagnitudes && !SC_D.suppressScreenReaderAnnouncements && SC_D.netMag )
+		announceToScreenReader(this, tr("Showing %1 magnitude").arg(SC_D.netMag->type().c_str()));
 }
 // <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
 
@@ -4220,7 +4284,11 @@ void MagnitudeView::evaluationStatusChanged(int index) {
 		}
 	}
 
+	SC_D.suppressScreenReaderAnnouncements = true;
 	updateMagnitudeLabels();
+	SC_D.suppressScreenReaderAnnouncements = false;
+
+	announceToScreenReader(this, tr("Evaluation status set to %1").arg(SC_D.ui.cbEvalStatus->currentText()));
 }
 // <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
 
@@ -4253,6 +4321,9 @@ void MagnitudeView::magnitudeCommentChanged(QString) {
 	}
 }
 // <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
+
+
+
 
 
 

@@ -134,6 +134,20 @@ SC_GUI_API void fixWidth(QWidget *w, int numCharacters);
 SC_GUI_API void setBold(QWidget *w, bool bold = true);
 SC_GUI_API void setItalic(QWidget *w, bool italic = true);
 
+/**
+ * @brief Announces a message to screen readers.
+ *
+ * Sends an accessibility announcement associated with the given
+ * widget so that users of assistive technologies (e.g. screen
+ * readers) are notified about state changes that are otherwise
+ * only shown visually. On Qt < 6.8 a text-insert announcement is
+ * sent instead, if accessibility support is active.
+ *
+ * @param widget Widget the announcement is associated with.
+ * @param message The message to announce.
+ */
+SC_GUI_API void announceToScreenReader(QWidget *widget, const QString &message);
+
 
 class SC_GUI_API ElideFadeDrawer : public QObject {
 	public:

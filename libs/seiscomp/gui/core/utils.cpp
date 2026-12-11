@@ -32,6 +32,11 @@
 
 #include <boost/assign.hpp>
 
+#include <QAccessible>
+#include <QAccessibleEvent>
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+#include <QAccessibleAnnouncementEvent>
+#endif
 #include <QEvent>
 #include <QLabel>
 #include <QPainter>
@@ -474,6 +479,23 @@ void setItalic(QWidget *w, bool italic) {
 	QFont f = w->font();
 	f.setItalic(italic);
 	w->setFont(f);
+}
+
+
+void announceToScreenReader(QWidget *widget, const QString &message) {
+	SEISCOMP_DEBUG("Screen reader announcement: %s", message.toStdString().c_str());
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+	QAccessibleAnnouncementEvent event(widget, message);
+	QAccessible::updateAccessibility(&event);
+#else
+	// Fallback for Qt < 6.8, which has no announcement event:
+	// send a text-insert event, which screen readers pick up as
+	// a change of the widget's text.
+	if ( QAccessible::isActive() ) {
+		QAccessibleTextInsertEvent event(widget, 0, message);
+		QAccessible::updateAccessibility(&event);
+	}
+#endif
 }
 
 
