@@ -91,6 +91,7 @@ class MagnitudeViewPrivate {
 		DataModel::PublicObjectRingBuffer   objCache;
 
 		bool                                computeMagnitudesSilently;
+		bool                                suppressScreenReaderAnnouncements;
 		bool                                enableMagnitudeTypeSelection;
 		OPT(std::string)                    defaultMagnitudeAggregation;
 

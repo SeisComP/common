@@ -3196,9 +3196,20 @@ void OriginLocatorView::init() {
 	SC_D.ui.btnCustom1->setVisible(false);
 
 	SC_D.commitMenu = new QMenu(this);
+	QAction *commitAction = SC_D.commitMenu->addAction(tr("Commit"));
+	commitAction->setShortcut(QKeySequence("Return"));
+	connect(commitAction, SIGNAL(triggered()), this, SLOT(commit()));
+	SC_D.commitMenu->addSeparator();
 	SC_D.actionCommitOptions = SC_D.commitMenu->addAction("With additional options...");
-
+	SC_D.actionCommitOptions->setShortcut(QKeySequence("Ctrl+Shift+Return"));
 	SC_D.ui.btnCommit->setMenu(SC_D.commitMenu);
+	SC_D.ui.btnCommit->setPopupMode(QToolButton::MenuButtonPopup);
+	SC_D.ui.btnCommit->setToolTip(tr("Commit (Enter). Ctrl+Enter for menu, Ctrl+Shift+Enter for options dialog"));
+
+	QAction *showCommitMenu = new QAction(this);
+	showCommitMenu->setShortcut(QKeySequence("Ctrl+Return"));
+	connect(showCommitMenu, SIGNAL(triggered()), SC_D.ui.btnCommit, SLOT(showMenu()));
+	addAction(showCommitMenu);
 
 	// fixed depth
 	SC_D.ui.editFixedDepth->setValidator(new QDoubleValidator(-1000, 1000.0, 3, SC_D.ui.editFixedDepth));
@@ -4394,6 +4405,8 @@ void OriginLocatorView::plotTabChanged(int tab) {
 
 	SC_D.residuals->setDisplayRect(rect);
 	SC_D.residuals->update();
+
+	announceToScreenReader(this, tr("Showing %1 plot").arg(EPlotTabsNames::name(tab)));
 }
 // <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
 
@@ -5935,6 +5948,13 @@ void OriginLocatorView::setStationEnabled(const std::string& networkCode,
 										  bool state) {
 	if ( SC_D.recordView )
 		SC_D.recordView->setStationEnabled(networkCode, stationCode, state);
+
+	if ( state )
+		announceToScreenReader(this, tr("Added station %1.%2")
+			.arg(networkCode.c_str()).arg(stationCode.c_str()));
+	else
+		announceToScreenReader(this, tr("Removed station %1.%2")
+			.arg(networkCode.c_str()).arg(stationCode.c_str()));
 }
 // <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
 
@@ -6219,10 +6239,16 @@ void OriginLocatorView::importArrivals() {
 
 	qApp->restoreOverrideCursor();
 
+	size_t targetCountBefore = targetPhases.size();
 	if ( !merge(sourcePhasesPtr, targetPhasesPtr, true, associateOnly, preferTargetPhases) ) {
 		SEISCOMP_DEBUG("No additional picks to merge");
 		QMessageBox::information(this, "ImportPicks", "There are no additional "
 		                         "streams with picks to merge.");
+	}
+	else {
+		int importedCount = int(targetPhases.size() - targetCountBefore);
+		if ( importedCount > 0 )
+			announceToScreenReader(this, tr("Imported %1 picks").arg(importedCount));
 	}
 }
 // <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
@@ -6740,6 +6766,29 @@ void OriginLocatorView::applyNewOrigin(DataModel::Origin *origin, bool relocated
 		}
 	}
 
+	{
+		// Announce locator result to screen reader
+		double rms = 0.0, gap = 0.0;
+		try { rms = origin->quality().standardError(); } catch ( ... ) {}
+		try { gap = origin->quality().azimuthalGap(); } catch ( ... ) {}
+
+		double mag = 0.0;
+		bool hasMag = false;
+		try {
+			if ( origin->magnitudeCount() > 0 ) {
+				mag = origin->magnitude(0)->magnitude().value();
+				hasMag = true;
+			}
+		} catch ( ... ) {}
+
+		if ( hasMag )
+			announceToScreenReader(this, tr("Location computed: M %1, RMS %2, gap %3")
+				.arg(mag, 0, 'f', 1).arg(rms, 0, 'f', 2).arg(gap, 0, 'f', 0));
+		else
+			announceToScreenReader(this, tr("Location computed: RMS %1, gap %2")
+				.arg(rms, 0, 'f', 2).arg(gap, 0, 'f', 0));
+	}
+
 	emit newOriginSet(origin, SC_D.baseEvent.get(), SC_D.localOrigin, relocated);
 
 	SC_D.ui.btnCommit->setText("Commit");
@@ -7134,6 +7183,10 @@ void OriginLocatorView::setScript1(const std::string &script) {
 
 
 
+
+
+
+
 // >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
 void OriginLocatorView::editComment() {
 	if ( !SC_D.baseEvent ) {
@@ -7367,6 +7420,9 @@ void OriginLocatorView::commit(bool associate, bool ignoreDefaultEventType) {
 			++i;
 		}
 	}
+
+	announceToScreenReader(this, tr("Origin committed with %1 phases")
+		.arg(SC_D.currentOrigin->arrivalCount()));
 
 	if ( !SC_D.localOrigin ) {
 		emit updatedOrigin(SC_D.currentOrigin.get());
@@ -7616,6 +7672,8 @@ void OriginLocatorView::commitFocalMechanism(bool withMT, QPoint pos) {
 	}
 
 	fm->setCreationInfo(SCApp->generateCreationInfo());
+
+	announceToScreenReader(this, tr("Focal mechanism committed"));
 
 	if ( fm ) {
 		emit committedFocalMechanism(fm.get(), SC_D.baseEvent.get(),
@@ -7965,6 +8023,16 @@ void OriginLocatorView::commitWithOptions(const void *data_ptr) {
 		OriginCommitOptions dlg;
 		tmp = *options_ptr;
 		dlg.setOptions(tmp, SC_D.baseEvent.get(), SC_D.localOrigin);
+
+		{
+			QString evalStatus = tmp.originStatus && *tmp.originStatus
+				? QString::fromStdString((*tmp.originStatus)->toString()) : QString("unset");
+			QString evType = tmp.eventType
+				? QString::fromStdString(tmp.eventType->toString()) : QString("unset");
+			announceToScreenReader(this, tr("Committing origin with evaluation status %1, event type %2, %3 phases")
+				.arg(evalStatus).arg(evType).arg(SC_D.currentOrigin->arrivalCount()));
+		}
+
 		if ( dlg.exec() != QDialog::Accepted ) {
 			return;
 		}
@@ -7983,6 +8051,15 @@ void OriginLocatorView::commitWithOptions(const void *data_ptr) {
 		}
 
 		dialogConfirmed = true;
+
+		{
+			QString evalStatus = tmp.originStatus && *tmp.originStatus
+				? QString::fromStdString((*tmp.originStatus)->toString()) : QString("unset");
+			QString evType = tmp.eventType
+				? QString::fromStdString(tmp.eventType->toString()) : QString("unset");
+			announceToScreenReader(this, tr("Committing origin with evaluation status %1, event type %2, %3 phases")
+				.arg(evalStatus).arg(evType).arg(SC_D.currentOrigin->arrivalCount()));
+		}
 	}
 
 	const CommitOptions &options = *options_ptr;
@@ -8729,6 +8806,17 @@ void OriginLocatorView::dataChanged(const QModelIndex& topLeft, const QModelInde
 		SC_D.toolMap->setArrivalState(topLeft.row(), used);
 	if ( SC_D.recordView )
 		SC_D.recordView->setArrivalState(topLeft.row(), used);
+
+	if ( used ) {
+		QString sta = SC_D.modelArrivals.data(
+			topLeft.sibling(topLeft.row(), STATION), Qt::DisplayRole).toString();
+		announceToScreenReader(this, tr("Arrival %1 toggled on").arg(sta));
+	}
+	else {
+		QString sta = SC_D.modelArrivals.data(
+			topLeft.sibling(topLeft.row(), STATION), Qt::DisplayRole).toString();
+		announceToScreenReader(this, tr("Arrival %1 toggled off").arg(sta));
+	}
 }
 // <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
 

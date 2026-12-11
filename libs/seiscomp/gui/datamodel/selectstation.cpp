@@ -25,6 +25,7 @@
 #include <seiscomp/core/strings.h>
 
 #include <seiscomp/gui/core/application.h>
+#include <seiscomp/gui/core/utils.h>
 #include <seiscomp/gui/datamodel/selectstation.h>
 
 #include <string>
@@ -43,6 +44,9 @@ namespace Seiscomp {
 namespace Gui {
 
 namespace {
+
+
+
 
 
 QString parse(QString s) {
@@ -543,6 +547,15 @@ void SelectStation::init(Core::Time time, bool ignoreDisabledStations,
 	connect(_ui.table->selectionModel(),
 	        SIGNAL(selectionChanged(QItemSelection, QItemSelection)),
 	        this, SLOT(updateCount()));
+	connect(_ui.table->selectionModel(), &QItemSelectionModel::selectionChanged,
+	        this, [this](const QItemSelection &selected, const QItemSelection &) {
+		if ( selected.isEmpty() ) return;
+		QModelIndex idx = selected.indexes().first();
+		if ( idx.column() != 0 ) {
+			idx = idx.sibling(idx.row(), 0);
+		}
+		announceToScreenReader(this, tr("Selected station %1").arg(idx.data().toString()));
+	});
 
 	listMatchingStations();
 }
@@ -599,6 +612,9 @@ void SelectStation::listMatchingStations() {
 	model->refresh();
 
 	updateCount();
+
+	announceToScreenReader(this, tr("Showing %1 stations matching filter")
+		.arg(_ui.table->model()->rowCount()));
 }
 // <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
 

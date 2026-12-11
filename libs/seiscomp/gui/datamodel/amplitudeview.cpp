@@ -32,6 +32,8 @@
 #include <seiscomp/gui/core/recordstreamthread.h>
 #include <seiscomp/gui/core/timescale.h>
 #include <seiscomp/gui/core/uncertainties.h>
+#include <seiscomp/gui/core/utils.h>
+#include <seiscomp/gui/core/waveformaudio.h>
 #include <seiscomp/client/inventory.h>
 #include <seiscomp/client/configdb.h>
 #include <seiscomp/datamodel/eventparameters.h>
@@ -2187,6 +2189,10 @@ void AmplitudeView::init() {
 	addAction(SC_D.ui.actionRecalculateAmplitude);
 	addAction(SC_D.ui.actionRecalculateAmplitudes);
 
+	addAction(SC_D.ui.actionToggleAudioSonification);
+	addAction(SC_D.ui.actionPlayTraceAudio);
+	addAction(SC_D.ui.actionStopAudioPlayback);
+
 	SC_D.ui.actionRecalculateAmplitude->setIcon(icon("amplitudes_remeasure_single"));
 	SC_D.ui.actionRecalculateAmplitudes->setIcon(icon("amplitudes_remeasure"));
 
@@ -2237,6 +2243,23 @@ void AmplitudeView::init() {
 	SC_D.ui.toolBarSetup->insertSeparator(SC_D.ui.actionPickAmplitude);
 	SC_D.ui.toolBarSetup->insertWidget(SC_D.ui.actionPickAmplitude, SC_D.labelAmpCombiner = new QLabel("Amp.combiner:"));
 	SC_D.ui.toolBarSetup->insertWidget(SC_D.ui.actionPickAmplitude, SC_D.comboAmpCombiner);
+
+	SC_D.audioSonification = new WaveformAudio(this);
+	connect(SC_D.ui.actionToggleAudioSonification, SIGNAL(triggered(bool)),
+	        this, SLOT(toggleAudioSonification()));
+	connect(SC_D.ui.actionPlayTraceAudio, SIGNAL(triggered(bool)),
+	        this, SLOT(playCurrentTraceAudio()));
+	connect(SC_D.ui.actionStopAudioPlayback, SIGNAL(triggered(bool)),
+	        this, SLOT(stopAudioPlayback()));
+	SC_D.ui.toolBarSonification->addAction(SC_D.ui.actionToggleAudioSonification);
+	SC_D.ui.toolBarSonification->addAction(SC_D.ui.actionPlayTraceAudio);
+	SC_D.ui.toolBarSonification->addAction(SC_D.ui.actionStopAudioPlayback);
+
+	SC_D.audioDebounceTimer = new QTimer(this);
+	SC_D.audioDebounceTimer->setSingleShot(true);
+	SC_D.audioDebounceTimer->setInterval(300);
+	connect(SC_D.audioDebounceTimer, &QTimer::timeout,
+	        this, &AmplitudeView::playAudioAtCursor);
 
 	// TTT selection
 	SC_D.comboTTT = new QComboBox;
@@ -3251,6 +3274,13 @@ void AmplitudeView::recalculateAmplitude() {
 
 	SC_D.currentRecord->update();
 	QApplication::restoreOverrideCursor();
+
+	announceToScreenReader(this, 
+		QString("Amplitude %1 recalculated at station %2.%3")
+			.arg(SC_D.amplitudeType.c_str())
+			.arg(item->streamID().networkCode().c_str())
+			.arg(item->streamID().stationCode().c_str())
+	);
 }
 // <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
 
@@ -3321,6 +3351,11 @@ void AmplitudeView::recalculateAmplitudes() {
 
 	SC_D.currentRecord->update();
 	QApplication::restoreOverrideCursor();
+
+	announceToScreenReader(this, 
+		QString("%1 amplitudes recalculated across all stations")
+			.arg(SC_D.amplitudeType.c_str())
+	);
 }
 // <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
 
@@ -3400,6 +3435,11 @@ void AmplitudeView::showComponent(char componentCode) {
 	SC_D.ui.actionShowZComponent->setChecked(SC_D.currentSlot == 0);
 	SC_D.ui.actionShowNComponent->setChecked(SC_D.currentSlot == 1);
 	SC_D.ui.actionShowEComponent->setChecked(SC_D.currentSlot == 2);
+
+	announceToScreenReader(this, 
+		QString("Showing %1 component")
+			.arg(SC_D.currentSlot == 0 ? "vertical" : (SC_D.currentSlot == 1 ? "first horizontal" : "second horizontal"))
+	);
 }
 // <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
 
@@ -4685,6 +4725,10 @@ void AmplitudeView::updateSubCursor(RecordWidget* w, int s) {
 	SC_D.recordView->currentItem()->widget()->blockSignals(true);
 	SC_D.recordView->currentItem()->widget()->setCursorPos(w->cursorPos());
 	SC_D.recordView->currentItem()->widget()->blockSignals(false);
+
+	if ( SC_D.audioSonification->isEnabled() ) {
+		SC_D.audioDebounceTimer->start();
+	}
 }
 // <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
 
@@ -4697,10 +4741,13 @@ void AmplitudeView::updateRecordValue(Seiscomp::Core::Time t) {
 
 	const double *v = SC_D.currentRecord->value(t);
 
-	if ( v == nullptr )
+	if ( v == nullptr ) {
 		statusBar()->clearMessage();
-	else
+	}
+	else {
 		statusBar()->showMessage(QString("value = %1").arg(*v, 0, 'f', 2));
+		announceToScreenReader(this, QString("Trace value %1").arg(*v, 0, 'f', 2));
+	}
 }
 // <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
 
@@ -5126,10 +5173,12 @@ void AmplitudeView::moveTraces(double offset) {
 
 	setTimeRange(SC_D.currentRecord->tmin() + offset,
 	             SC_D.currentRecord->tmax() + offset);
+
+	if ( SC_D.audioSonification->isEnabled() ) {
+		SC_D.audioDebounceTimer->start();
+	}
 }
 // <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
-
-
 
 
 // >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
@@ -5156,6 +5205,10 @@ void AmplitudeView::move(double offset) {
 
 	SC_D.recordView->move(offset);
 	setTimeRange(tmin, tmax);
+
+	if ( SC_D.audioSonification->isEnabled() ) {
+		SC_D.audioDebounceTimer->start();
+	}
 }
 // <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
 
@@ -5302,6 +5355,13 @@ void AmplitudeView::itemSelected(RecordViewItem* item, RecordViewItem* lastItem)
 			streamID.locationCode().c_str(),
 			cha.c_str()
 		)
+	);
+
+	announceToScreenReader(this, 
+		QString("Station %1.%2 selected, distance %3")
+			.arg(streamID.networkCode().c_str())
+			.arg(streamID.stationCode().c_str())
+			.arg(SC_D.ui.labelDistance->text())
 	);
 	/*
 	const RecordSequence* seq = SC_D.currentRecord->records();
@@ -5470,6 +5530,7 @@ void AmplitudeView::updateTraceInfo(RecordViewItem* item,
 void AmplitudeView::toggleFilter() {
 	if ( SC_D.comboFilter->currentIndex() > 1 ) {
 		SC_D.comboFilter->setCurrentIndex(1);
+		announceToScreenReader(this, "Filter reset to default");
 	}
 	else {
 		if ( SC_D.lastFilterIndex < 0 ) {
@@ -5477,6 +5538,10 @@ void AmplitudeView::toggleFilter() {
 		}
 
 		SC_D.comboFilter->setCurrentIndex(SC_D.lastFilterIndex);
+		announceToScreenReader(this, 
+			QString("Filter applied: %1")
+				.arg(SC_D.comboFilter->itemText(SC_D.lastFilterIndex))
+		);
 	}
 }
 // <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
@@ -5484,6 +5549,7 @@ void AmplitudeView::toggleFilter() {
 
 
 
+// >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
 // >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
 void AmplitudeView::nextFilter() {
 	// Filtering turned off
@@ -5529,6 +5595,8 @@ void AmplitudeView::addNewFilter(const QString& filter) {
 
 	SC_D.comboFilter->setCurrentIndex(SC_D.lastFilterIndex);
 	SC_D.currentRecord->setFilter(SC_D.recordView->filter());
+
+	announceToScreenReader(this, QString("New filter applied: %1").arg(filter));
 }
 // <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
 
@@ -6136,8 +6204,10 @@ void AmplitudeView::commit() {
 		amps.append(amp);
 	}
 
-	if ( !amps.isEmpty() )
+	if ( !amps.isEmpty() ) {
 		emit amplitudesConfirmed(SC_D.origin.get(), amps);
+		announceToScreenReader(this, QString("%1 amplitudes committed").arg(amps.size()));
+	}
 
 	return;
 
@@ -6721,6 +6791,12 @@ void AmplitudeView::createAmplitude() {
 		onSelectedTime(SC_D.currentRecord, SC_D.currentRecord->cursorPos());
 
 		SC_D.recordView->selectNextRow();
+
+		announceToScreenReader(this, 
+			QString("Amplitude created at station %1.%2")
+				.arg(item->streamID().networkCode().c_str())
+				.arg(item->streamID().stationCode().c_str())
+		);
 	}
 }
 // <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
@@ -6734,6 +6810,12 @@ void AmplitudeView::setAmplitude() {
 	if ( item && !item->widget()->cursorText().isEmpty() ) {
 		onSelectedTime(item->widget(), item->widget()->cursorPos());
 		onSelectedTime(SC_D.currentRecord, SC_D.currentRecord->cursorPos());
+
+		announceToScreenReader(this, 
+			QString("Amplitude set at station %1.%2")
+				.arg(item->streamID().networkCode().c_str())
+				.arg(item->streamID().stationCode().c_str())
+		);
 	}
 }
 // <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
@@ -6747,6 +6829,12 @@ void AmplitudeView::confirmAmplitude() {
 	if ( item && !item->widget()->cursorText().isEmpty() ) {
 		onSelectedTime(item->widget(), item->widget()->cursorPos());
 		onSelectedTime(SC_D.currentRecord, SC_D.currentRecord->cursorPos());
+
+		announceToScreenReader(this, 
+			QString("Amplitude confirmed at station %1.%2")
+				.arg(item->streamID().networkCode().c_str())
+				.arg(item->streamID().stationCode().c_str())
+		);
 
 		int row = item->row() + 1;
 
@@ -6790,6 +6878,12 @@ void AmplitudeView::deleteAmplitude() {
 		else {
 			resetAmplitude(item, item->widget()->cursorText(), true);
 		}
+
+		announceToScreenReader(this, 
+			QString("Amplitude removed at station %1.%2")
+				.arg(item->streamID().networkCode().c_str())
+				.arg(item->streamID().stationCode().c_str())
+		);
 	}
 }
 // <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
@@ -6970,6 +7064,8 @@ void AmplitudeView::changeFilter(int index, bool force) {
 
 	SC_D.lastFilterIndex = index;
 	QApplication::restoreOverrideCursor();
+
+	announceToScreenReader(this, QString("Filter changed to: %1").arg(name));
 }
 // <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
 
@@ -7040,6 +7136,224 @@ bool AmplitudeView::setArrivalState(RecordWidget* w, int arrivalId, bool state) 
 
 
 
+
+
 // >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
+void AmplitudeView::keyPressEvent(QKeyEvent *event) {
+	if ( event->key() == Qt::Key_Menu || event->key() == Qt::Key_Context1 ) {
+		RecordViewItem *item = SC_D.recordView->currentItem();
+		if ( item && item->widget() ) {
+			RecordWidget *widget = item->widget();
+
+			AmplitudeViewMarker *marker = static_cast<AmplitudeViewMarker*>(widget->currentMarker());
+			if ( !marker ) {
+				marker = static_cast<AmplitudeViewMarker*>(widget->marker(widget->cursorText()));
+			}
+
+			if ( marker && (marker->isAmplitude() || marker->isReference()) ) {
+				SC_D.currentRecord->setCursorText(widget->cursorText());
+				SC_D.currentRecord->setCursorPos(widget->cursorPos());
+				QPoint centerPos = SC_D.currentRecord->rect().center();
+
+				if ( SC_D.currentRecord->contextMenuPolicy() == Qt::CustomContextMenu )
+					emit SC_D.currentRecord->customContextMenuRequested(centerPos);
+
+				event->accept();
+				return;
+			}
+			else if ( !widget->cursorText().isEmpty() ) {
+				SC_D.currentRecord->setCursorText(widget->cursorText());
+				SC_D.currentRecord->setCursorPos(widget->cursorPos());
+				QPoint centerPos = SC_D.currentRecord->rect().center();
+
+				if ( SC_D.currentRecord->contextMenuPolicy() == Qt::CustomContextMenu )
+					emit SC_D.currentRecord->customContextMenuRequested(centerPos);
+
+				event->accept();
+				return;
+			}
+		}
+
+		announceToScreenReader(this, tr("No context menu available for current selection"));
+		event->accept();
+		return;
+	}
+
+	QMainWindow::keyPressEvent(event);
+}
+// <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
+
+
+// >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
+void AmplitudeView::toggleAudioSonification() {
+	SC_D.audioSonification->setEnabled(!SC_D.audioSonification->isEnabled());
+
+	SC_D.ui.actionToggleAudioSonification->setChecked(SC_D.audioSonification->isEnabled());
+
+	if ( SC_D.audioSonification->isEnabled() ) {
+		statusBar()->showMessage(tr("Audio sonification enabled - press Ctrl+Space to play"), 5000);
+	}
+	else {
+		statusBar()->showMessage(tr("Audio sonification disabled"), 5000);
+	}
+}
+// <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
+
+
+// >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
+void AmplitudeView::playCurrentTraceAudio() {
+	if ( !SC_D.audioSonification->isEnabled() ) {
+		statusBar()->showMessage(tr("Audio sonification is disabled - enable with Ctrl+Shift+A first"), 5000);
+		return;
+	}
+
+	if ( !SC_D.currentRecord ) {
+		return;
+	}
+
+	auto seq = SC_D.currentRecord->isFilteringEnabled()
+		? SC_D.currentRecord->filteredRecords(SC_D.currentSlot)
+		: SC_D.currentRecord->records(SC_D.currentSlot);
+
+	if ( !seq ) {
+		statusBar()->showMessage(tr("No waveform data available for sonification"), 5000);
+		return;
+	}
+
+	std::vector<double> waveformData;
+	double originalSampleRate = 0.0;
+
+	for ( auto it = seq->begin(); it != seq->end(); ++it ) {
+		auto rec = *it;
+		if ( !rec || !rec->data() ) continue;
+
+		if ( originalSampleRate == 0.0 ) {
+			originalSampleRate = rec->samplingFrequency();
+		}
+
+		auto dArray = DoubleArray::ConstCast(rec->data());
+		if ( dArray ) {
+			for ( int i = 0; i < dArray->size(); ++i ) {
+				waveformData.push_back((*dArray)[i]);
+			}
+		}
+		else {
+			auto fArray = FloatArray::ConstCast(rec->data());
+			if ( fArray ) {
+				for ( int i = 0; i < fArray->size(); ++i ) {
+					waveformData.push_back(static_cast<double>((*fArray)[i]));
+				}
+			}
+		}
+	}
+
+	if ( waveformData.empty() ) {
+		statusBar()->showMessage(tr("No waveform data available for sonification"), 5000);
+		return;
+	}
+
+	SC_D.audioSonification->setWaveformData(waveformData, originalSampleRate, 160.0f);
+
+	double dataDuration = SC_D.audioSonification->dataDurationSec();
+	int audioDurationMs = SC_D.audioSonification->audioDurationMs();
+
+	statusBar()->showMessage(
+		tr("Playing %1s of seismic data at %2 Hz, speeded up 160x (audio: %3 ms)")
+			.arg(dataDuration, 0, 'f', 1)
+			.arg(originalSampleRate, 0, 'f', 1)
+			.arg(audioDurationMs),
+		5000
+	);
+
+	SC_D.audioSonification->play();
+}
+// <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
+
+
+// >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
+void AmplitudeView::stopAudioPlayback() {
+	SC_D.audioSonification->stop();
+	statusBar()->showMessage(tr("Audio playback stopped"), 3000);
+}
+// <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
+
+
+// >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
+void AmplitudeView::playAudioAtCursor() {
+	if ( !SC_D.audioSonification->isEnabled() ) {
+		return;
+	}
+
+	if ( !SC_D.currentRecord ) {
+		return;
+	}
+
+	auto seq = SC_D.currentRecord->isFilteringEnabled()
+		? SC_D.currentRecord->filteredRecords(SC_D.currentSlot)
+		: SC_D.currentRecord->records(SC_D.currentSlot);
+
+	if ( !seq ) {
+		return;
+	}
+
+	double windowSecs = 15.0;
+	Core::Time cursorTime = SC_D.currentRecord->cursorPos();
+	Core::Time startTime = cursorTime - Core::TimeSpan(windowSecs * 0.2);
+	Core::Time endTime = cursorTime + Core::TimeSpan(windowSecs * 0.8);
+
+	std::vector<double> waveformData;
+	double originalSampleRate = 0.0;
+
+	for ( auto it = seq->begin(); it != seq->end(); ++it ) {
+		auto rec = *it;
+		if ( !rec || !rec->data() ) continue;
+
+		if ( originalSampleRate == 0.0 ) {
+			originalSampleRate = rec->samplingFrequency();
+		}
+
+		if ( rec->endTime() < startTime || rec->startTime() > endTime ) {
+			continue;
+		}
+
+		auto dArray = DoubleArray::ConstCast(rec->data());
+		if ( dArray ) {
+			double fs = rec->samplingFrequency();
+			int startIdx = std::max(0, static_cast<int>(
+				static_cast<double>(startTime - rec->startTime()) * fs));
+			int endIdx = std::min(dArray->size(), static_cast<int>(
+				static_cast<double>(endTime - rec->startTime()) * fs) + 1);
+
+			for ( int i = startIdx; i < endIdx; ++i ) {
+				waveformData.push_back((*dArray)[i]);
+			}
+		}
+		else {
+			auto fArray = FloatArray::ConstCast(rec->data());
+			if ( fArray ) {
+				double fs = rec->samplingFrequency();
+				int startIdx = std::max(0, static_cast<int>(
+					static_cast<double>(startTime - rec->startTime()) * fs));
+				int endIdx = std::min(fArray->size(), static_cast<int>(
+					static_cast<double>(endTime - rec->startTime()) * fs) + 1);
+
+				for ( int i = startIdx; i < endIdx; ++i ) {
+					waveformData.push_back(static_cast<double>((*fArray)[i]));
+				}
+			}
+		}
+	}
+
+	if ( waveformData.size() < 10 ) {
+		return;
+	}
+
+	SC_D.audioSonification->setWaveformData(waveformData, originalSampleRate, 80.0f);
+
+	SC_D.audioSonification->play();
+}
+// <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
+
+
 }
 }
