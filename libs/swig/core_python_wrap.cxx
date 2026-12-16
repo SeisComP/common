@@ -15083,43 +15083,6 @@ fail:
 }
 
 
-SWIGINTERN PyObject *_wrap_Time_valid(PyObject *self, PyObject *args) {
-  PyObject *resultobj = 0;
-  Seiscomp::Core::Time *arg1 = 0 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  PyObject *swig_obj[1] ;
-  bool result;
-  
-  (void)self;
-  if (!args) SWIG_fail;
-  swig_obj[0] = args;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_Seiscomp__Core__Time, 0 |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Time_valid" "', argument " "1"" of type '" "Seiscomp::Core::Time const *""'"); 
-  }
-  arg1 = reinterpret_cast< Seiscomp::Core::Time * >(argp1);
-  {
-    try {
-      result = (bool)((Seiscomp::Core::Time const *)arg1)->valid();
-    }
-    catch ( const Seiscomp::Core::ValueException &e) {
-      SWIG_exception(SWIG_ValueError, e.what());
-    }
-    catch ( const std::exception &e) {
-      SWIG_exception(SWIG_RuntimeError, e.what());
-    }
-    catch ( ... ) {
-      SWIG_exception(SWIG_UnknownError, "C++ anonymous exception");
-    }
-  }
-  resultobj = SWIG_From_bool(static_cast< bool >(result));
-  return resultobj;
-fail:
-  return NULL;
-}
-
-
 SWIGINTERN PyObject *_wrap_Time_set(PyObject *self, PyObject *args) {
   PyObject *resultobj = 0;
   Seiscomp::Core::Time *arg1 = 0 ;
@@ -53177,7 +53140,6 @@ static PyMethodDef SwigMethods[] = {
 	 { "Time___sub__", _wrap_Time___sub__, METH_VARARGS, NULL},
 	 { "Time___nonzero__", _wrap_Time___nonzero__, METH_O, NULL},
 	 { "Time_repr", _wrap_Time_repr, METH_O, NULL},
-	 { "Time_valid", _wrap_Time_valid, METH_O, NULL},
 	 { "Time_set", _wrap_Time_set, METH_VARARGS, NULL},
 	 { "Time_get", _wrap_Time_get, METH_VARARGS, NULL},
 	 { "Time_set2", _wrap_Time_set2, METH_VARARGS, NULL},

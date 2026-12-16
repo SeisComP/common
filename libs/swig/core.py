@@ -675,9 +675,6 @@ class Time(object):
     def repr(self):
         return _core.Time_repr(self)
 
-    def valid(self):
-        return _core.Time_valid(self)
-
     def set(self, year, month, day, hour, min, sec, usec):
         return _core.Time_set(self, year, month, day, hour, min, sec, usec)
 
