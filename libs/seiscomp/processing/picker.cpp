@@ -81,14 +81,8 @@ Picker::~Picker() {}
 
 // >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
 void Picker::computeTimeWindow() {
-	if ( !bool(_trigger) ) {
-		setTimeWindow(Core::TimeWindow());
-		return;
-	}
-
 	Core::Time startTime = _trigger + Core::TimeSpan(std::min(_config.noiseBegin, _config.signalBegin));
 	Core::Time   endTime = _trigger + Core::TimeSpan(_config.signalEnd);
-
 	setTimeWindow(Core::TimeWindow(startTime, endTime));
 }
 // <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
@@ -123,9 +117,6 @@ void Picker::reset() {
 
 // >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
 void Picker::setTrigger(const Core::Time& trigger) {
-	if ( _trigger )
-		throw Core::ValueException("The trigger has been set already");
-
 	_trigger = trigger;
 }
 // <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<

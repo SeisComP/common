@@ -124,8 +124,8 @@ class SC_SYSTEM_CLIENT_API SecondaryPicker : public TimeWindowProcessor {
 		//! Sets the trigger used to compute the timewindow to calculate
 		//! the amplitude.
 		//! Once a trigger has been set all succeeding calls will fail.
-		void setTrigger(const Trigger& trigger);
-		const OPT(Trigger) &trigger() const { return _trigger; }
+		void setTrigger(const Trigger &trigger);
+		const Trigger &trigger() const { return _trigger; }
 
 		/**
 		 * @brief Returns the currently set noise window
@@ -171,10 +171,8 @@ class SC_SYSTEM_CLIENT_API SecondaryPicker : public TimeWindowProcessor {
 	//  Protected Members
 	// ----------------------------------------------------------------------
 	protected:
-		OPT(Trigger) _trigger;
-
-		// config
-		Config _config;
+		Trigger _trigger;
+		Config  _config;
 
 
 	// ----------------------------------------------------------------------
@@ -190,17 +188,17 @@ DEFINE_INTERFACE_FACTORY(SecondaryPicker);
 
 
 inline Core::TimeWindow SecondaryPicker::noiseWindow() const {
-	return _trigger ? Core::TimeWindow(
-		_trigger->onset + Core::TimeSpan(_config.noiseBegin),
-		_trigger->onset + Core::TimeSpan(_config.signalBegin)
-	) : Core::TimeWindow();
+	return Core::TimeWindow(
+		_trigger.onset + Core::TimeSpan(_config.noiseBegin),
+		_trigger.onset + Core::TimeSpan(_config.signalBegin)
+	);
 }
 
 inline Core::TimeWindow SecondaryPicker::signalWindow() const {
-	return _trigger ? Core::TimeWindow(
-		_trigger->onset + Core::TimeSpan(_config.signalBegin),
-		_trigger->onset + Core::TimeSpan(_config.signalEnd)
-	) : Core::TimeWindow();
+	return Core::TimeWindow(
+		_trigger.onset + Core::TimeSpan(_config.signalBegin),
+		_trigger.onset + Core::TimeSpan(_config.signalEnd)
+	);
 }
 
 

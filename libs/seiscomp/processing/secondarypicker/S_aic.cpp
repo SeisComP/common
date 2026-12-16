@@ -253,7 +253,7 @@ void SAICPicker::process(const Record *rec, const DoubleArray &filteredData) {
 	mseed.write(cout);
 	*/
 
-	if ( !_initialized || !_trigger ) {
+	if ( !_initialized ) {
 		return;
 	}
 
@@ -263,14 +263,16 @@ void SAICPicker::process(const Record *rec, const DoubleArray &filteredData) {
 	int ni = 0;
 	int si = 0;
 
-	Core::Time noiseBegin = _trigger->onset + Core::TimeSpan(_config.noiseBegin);
-	Core::Time signalBegin = _trigger->onset + Core::TimeSpan(_config.signalBegin);
-	if ( rec->startTime() < noiseBegin )
+	Core::Time noiseBegin = _trigger.onset + Core::TimeSpan(_config.noiseBegin);
+	Core::Time signalBegin = _trigger.onset + Core::TimeSpan(_config.signalBegin);
+	if ( rec->startTime() < noiseBegin ) {
 		ni = (int)(double(noiseBegin - rec->startTime()) * rec->samplingFrequency());
-	if ( rec->startTime() < signalBegin )
+	}
+	if ( rec->startTime() < signalBegin ) {
 		si = (int)(double(signalBegin - rec->startTime()) * rec->samplingFrequency());
+	}
 
-	double progress = (_config.signalEnd - _config.signalBegin) / double(dataTimeWindow().endTime() - _trigger->onset);
+	double progress = (_config.signalEnd - _config.signalBegin) / double(dataTimeWindow().endTime() - _trigger.onset);
 	if ( progress < 0 ) progress = 0;
 	else if ( progress > 100 ) progress = 100;
 
@@ -280,9 +282,9 @@ void SAICPicker::process(const Record *rec, const DoubleArray &filteredData) {
 	if ( _result && _aicConfig.margin > 0 ) {
 		int kmin;
 		double snr;
-		double trigger = (_result->time - _trigger->onset).length();
+		double trigger = (_result->time - _trigger.onset).length();
 		int ti = (int)(double(_result->time - dataTimeWindow().startTime()) * _stream.fsamp);
-		int ri = (int)(double(_trigger->onset - dataTimeWindow().startTime()) * _stream.fsamp);
+		int ri = (int)(double(_trigger.onset - dataTimeWindow().startTime()) * _stream.fsamp);
 		int ai = ti - (int)(_aicConfig.margin*_stream.fsamp);
 		int ae = ti + (int)(_aicConfig.margin*_stream.fsamp);
 
@@ -321,12 +323,12 @@ void SAICPicker::process(const Record *rec, const DoubleArray &filteredData) {
 			return;
 		}
 
-		if ( _result->time <= _trigger->onset ) {
+		if ( _result->time <= _trigger.onset ) {
 			_initialized = false;
 			SEISCOMP_DEBUG("[S-%s] %s: pick at %s is before trigger at %s: rejected",
 			               _methodID, rec->streamID(),
 			               _result->time.iso(),
-			               _trigger->onset.iso());
+			               _trigger.onset.iso());
 			setStatus(Terminated, 1);
 			_result = Core::None;
 			return;
@@ -383,9 +385,9 @@ void SAICPicker::process(const Record *rec, const DoubleArray &filteredData) {
 				if ( _aicConfig.margin > 0 ) {
 					int kmin;
 					double snr;
-					double trigger = (_result->time - _trigger->onset).length();
+					double trigger = (_result->time - _trigger.onset).length();
 					int ti = (int)(double(_result->time - dataTimeWindow().startTime()) * _stream.fsamp);;
-					int ri = (int)(double(_trigger->onset - dataTimeWindow().startTime()) * _stream.fsamp);
+					int ri = (int)(double(_trigger.onset - dataTimeWindow().startTime()) * _stream.fsamp);
 					int ai = ti - (int)(_aicConfig.margin*_stream.fsamp);
 					int ae = ti + (int)(_aicConfig.margin*_stream.fsamp);
 
@@ -428,11 +430,11 @@ void SAICPicker::process(const Record *rec, const DoubleArray &filteredData) {
 					_result->snr = snr;
 				}
 
-				if ( _result->time <= _trigger->onset ) {
+				if ( _result->time <= _trigger.onset ) {
 					SEISCOMP_DEBUG("[S-%s] %s: pick at %s is before trigger at %s: rejected",
 					               _methodID, rec->streamID(),
 					               _result->time.iso(),
-					               _trigger->onset.iso());
+					               _trigger.onset.iso());
 					_result = Core::None;
 					_initialized = false;
 					setStatus(Terminated, 1);

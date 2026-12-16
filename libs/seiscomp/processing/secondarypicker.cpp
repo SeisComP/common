@@ -56,14 +56,8 @@ SecondaryPicker::~SecondaryPicker() {}
 
 // >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
 void SecondaryPicker::computeTimeWindow() {
-	if ( !_trigger ) {
-		setTimeWindow(Core::TimeWindow());
-		return;
-	}
-
-	Core::Time startTime = _trigger->onset + Core::TimeSpan(std::min(_config.noiseBegin, _config.signalBegin));
-	Core::Time   endTime = _trigger->onset + Core::TimeSpan(_config.signalEnd);
-
+	Core::Time startTime = _trigger.onset + Core::TimeSpan(std::min(_config.noiseBegin, _config.signalBegin));
+	Core::Time   endTime = _trigger.onset + Core::TimeSpan(_config.signalEnd);
 	setTimeWindow(Core::TimeWindow(startTime, endTime));
 }
 // <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
@@ -74,7 +68,7 @@ void SecondaryPicker::computeTimeWindow() {
 // >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
 void SecondaryPicker::reset() {
 	TimeWindowProcessor::reset();
-	_trigger = Core::None;
+	_trigger = {};
 }
 // <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
 
@@ -83,9 +77,6 @@ void SecondaryPicker::reset() {
 
 // >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
 void SecondaryPicker::setTrigger(const Trigger &trigger) {
-	if ( _trigger ) {
-		throw Core::ValueException("The trigger has been set already");
-	}
 	_trigger = trigger;
 }
 

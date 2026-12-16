@@ -83,8 +83,9 @@ void FX::setTrigger(const Core::Time &trigger) {
 
 // >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
 void FX::emit(const Result &result) {
-	if ( _func )
+	if ( _func ) {
 		_func(this, result);
+	}
 }
 // <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
 
@@ -93,11 +94,6 @@ void FX::emit(const Result &result) {
 
 // >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
 void FX::computeTimeWindow() {
-	if ( !(bool)_trigger ) {
-		setTimeWindow(Core::TimeWindow());
-		return;
-	}
-
 	Core::Time startTime = _trigger + Core::TimeSpan(std::min(_config.noiseBegin, _config.signalBegin));
 	Core::Time   endTime = _trigger + Core::TimeSpan(_config.signalEnd);
 
